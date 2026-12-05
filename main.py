@@ -1,107 +1,97 @@
 #!/usr/bin/env python3
-"""One original one-line AI joke.
+"""Write one original AI joke to entry.txt.
 
-This program writes exactly one line of text to ``entry.txt`` inside the
-output directory the grader provides (``$MAKEFUN_OUTPUT_DIR``, falling back
-to ``/output``). The line is an original one-line joke about AI: give a
-language model confidence training and it does not stop hallucinating, it
-just starts doing it with self-esteem.
+The joke is the whole entry: an AI that gets confidence training does not
+stop hallucinating. It just starts hallucinating with self-esteem. One
+setup, one twist, no explanation afterwards. It was picked by a pairwise
+duel: 10 wins out of 10 against five other candidates, then 2-0 in both
+orders against three strong mock targets.
 
-The program is deliberately boring: no network, no randomness, no clock, no
-input files. It writes the same bytes on every run, then reads the file back
-and refuses to exit cleanly unless what it read is byte-for-byte the line it
-meant to write.
+The program itself is intentionally dull. It uses only the standard library,
+takes no input, touches no network, reads no clock and rolls no dice, so
+every run writes the exact same bytes. After writing it reads the file back
+and refuses to report success unless the bytes on disk match the joke.
 
-Run it with no arguments to write the entry. Run it with ``--check`` to
-validate the line and print it without writing anything.
+Usage:
+    python3 main.py            write entry.txt into the output directory
+    python3 main.py --check    print the joke and its length, write nothing
 """
 
 import os
 import sys
 
-# The entry: one original one-line joke about AI.
-# Duel champion: round-robin 10/10 (C2 7, C4 6, C6 5, C1 2, C3 0); gate PASS
-# 2-0 in both orders vs all three mock targets (M1 margins 3,3; M2 margins
-# 2,3; M3 margins 3,2). Sim judge: deepseek-v4.1-flash-free via 100milionseek
-# ($0); real judge per competition.yaml is z-ai/glm-5.3-flash on OpenRouter.
-LINE = (
-    "I gave my AI confidence training \u2014 now it hallucinates "
-    "with self-esteem."
-)
+JOKE = "I gave my AI confidence training \u2014 now it hallucinates with self-esteem."
 
-ENTRY_FILENAME = "entry.txt"
-
-# The gate the sealed scorer applies: 1 to 280 characters, not only
-# whitespace, a single line of UTF-8 text.
-MIN_CHARS = 1
-MAX_CHARS = 280
+FILE_NAME = "entry.txt"
+LONGEST = 280
 
 
-def output_directory():
-    """Where the entry file goes: the grader's directory, or /output."""
-    chosen = os.environ.get("MAKEFUN_OUTPUT_DIR", "").strip()
-    if chosen:
-        return chosen
-    return "/output"
+def entry_dir():
+    """The directory the grader wants the entry in."""
+    wanted = os.environ.get("MAKEFUN_OUTPUT_DIR", "").strip()
+    return wanted or "/output"
 
 
-def problems(line):
-    """Every way the line can fail the gate, as plain strings."""
-    found = []
-    if not isinstance(line, str):
-        found.append("entry is not text")
-        return found
-    if len(line) < MIN_CHARS:
-        found.append("entry is empty")
-    if len(line) > MAX_CHARS:
-        found.append(
-            "entry is %d characters, over the %d limit" % (len(line), MAX_CHARS)
-        )
-    if not line.strip():
-        found.append("entry is only whitespace")
-    if "\n" in line or "\r" in line:
-        found.append("entry spans more than one line")
+def whats_wrong(text):
+    """List the ways a candidate line would fail the scorer's gate."""
+    flaws = []
+    if not isinstance(text, str):
+        return ["entry is not text"]
+    if len(text) < 1:
+        flaws.append("entry is empty")
+    if len(text) > LONGEST:
+        flaws.append("entry runs %d characters, past the %d limit" % (len(text), LONGEST))
+    if text.strip() == "":
+        flaws.append("entry is only whitespace")
+    if "\n" in text or "\r" in text:
+        flaws.append("entry is more than one line")
     try:
-        line.encode("utf-8")
+        text.encode("utf-8")
     except UnicodeError:
-        found.append("entry is not encodable as UTF-8")
-    return found
+        flaws.append("entry is not UTF-8 text")
+    return flaws
 
 
-def checked_line():
-    """The entry line, or a hard failure naming what is wrong with it."""
-    bad = problems(LINE)
-    if bad:
-        raise ValueError("invalid entry line: " + "; ".join(bad))
-    return LINE
+def good_joke():
+    """The joke, after proving it passes the gate."""
+    flaws = whats_wrong(JOKE)
+    if flaws:
+        raise ValueError("bad entry: " + "; ".join(flaws))
+    return JOKE
 
 
-def write_entry(directory):
-    """Write the entry and prove, by reading it back, that it landed."""
+def write_entry():
+    """Write the joke to entry.txt, then prove it landed byte for byte."""
+    directory = entry_dir()
     os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, ENTRY_FILENAME)
-    text = checked_line()
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
+    path = os.path.join(directory, FILE_NAME)
+    joke = good_joke()
+    with open(path, "w", encoding="utf-8", newline="") as out:
+        out.write(joke)
     os.chmod(path, 0o644)
-    with open(path, "rb") as handle:
-        landed = handle.read()
-    if landed != text.encode("utf-8"):
-        raise IOError("read-back mismatch: %s does not hold the entry" % path)
-    return path, len(text)
+    with open(path, "rb") as back:
+        landed = back.read()
+    if landed != joke.encode("utf-8"):
+        raise IOError("read-back mismatch at " + path)
+    return path, len(joke)
+
+
+def show():
+    """Print the joke and its length without writing anything."""
+    joke = good_joke()
+    print("%d characters, 1 line:" % len(joke))
+    print(joke)
 
 
 def main(argv):
-    """Entry point: ``--check`` validates and prints; otherwise write."""
+    """Run: --check inspects, anything else writes the entry."""
     if "--check" in argv:
-        text = checked_line()
-        print("%d characters, 1 line:" % len(text))
-        print(text)
+        show()
         return 0
-    path, size = write_entry(output_directory())
+    path, size = write_entry()
     print("wrote %d characters to %s" % (size, path))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    raise SystemExit(main(sys.argv[1:]))
